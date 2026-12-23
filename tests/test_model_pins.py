@@ -86,6 +86,18 @@ class Pins(unittest.TestCase):
                     text = f.read()
                 self.assertIsNone(re.search(r"snapshot_download|hf_hub_download|resolve/main|from_pretrained\(\s*[\"']|source=\s*[\"']", text), name)
 
+    def test_file_lists(self):  # what the loaders read, written out: a file dropped from a list fails here
+        self.assertEqual(mp.FILES, {
+            "speechbrain/spkrec-ecapa-voxceleb": ("hyperparams.yaml", "embedding_model.ckpt", "mean_var_norm_emb.ckpt", "classifier.ckpt", "label_encoder.txt"),
+            "pyannote/embedding": ("pytorch_model.bin",),
+            "pyannote/speaker-diarization-3.1": ("config.yaml",),
+            "pyannote/segmentation-3.0": ("pytorch_model.bin",),
+            "pyannote/wespeaker-voxceleb-resnet34-LM": ("pytorch_model.bin",),
+            "pyannote/speaker-diarization-community-1": ("plda/xvec_transform.npz", "plda/plda.npz")})
+        folder = mp.align_model("ja")
+        self.assertEqual(set(os.listdir(folder)), {"config.json", "preprocessor_config.json", "vocab.json", "tokenizer_config.json",
+                                                   "special_tokens_map.json", "added_tokens.json", "model.safetensors"})
+
     def test_folder_is_the_root_of_the_repo(self):
         for repo, names in mp.FILES.items():
             for name in names:
@@ -151,6 +163,15 @@ class Pins(unittest.TestCase):
         path = os.path.join(self.dir.name, "speechbrain/spkrec-ecapa-voxceleb")
         kw = c.EncoderClassifier.from_hparams.call_args.kwargs
         self.assertEqual((kw["source"], kw["overrides"]), (path, {"pretrained_path": path}))
+
+    def test_speaker_embedding(self):
+        path = os.path.join(self.dir.name, "pyannote/embedding")
+        for file, name in (("speaker_processing.py", "_get_embed_model"), ("speaker_profiles.py", "_get_embed")):
+            p, o = types.ModuleType("pyannote.audio"), types.SimpleNamespace(getenv=lambda *a: "t", environ={"HF_TOKEN": "t"})
+            p.Model, p.Inference = mock.MagicMock(), mock.MagicMock()
+            with mock.patch.dict(sys.modules, {"pyannote": types.ModuleType("pyannote"), "pyannote.audio": p}):
+                function(file, name, pinned=mp.pinned, os=o, DEVICE="cpu", _DEVICE="cpu", _EMBED_MODEL=None, _EMBED=None)()
+            self.assertEqual(p.Model.from_pretrained.call_args, mock.call(path), file)
 
 
 if __name__ == "__main__":
