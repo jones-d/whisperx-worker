@@ -9,7 +9,8 @@ Not covered, because whisperx gives no way to choose a version: the torchaudio a
 import os
 
 import yaml
-from huggingface_hub import snapshot_download
+from huggingface_hub import _CACHED_NO_EXIST, hf_hub_download, try_to_load_from_cache
+from huggingface_hub.errors import EntryNotFoundError, LocalEntryNotFoundError
 
 DIARIZATION = "pyannote/speaker-diarization-3.1"
 PLDA = "pyannote/speaker-diarization-community-1"
@@ -64,11 +65,41 @@ PINS = {
 }
 
 
+# The files each of these models is loaded from. All are needed.
+FILES = {
+    "speechbrain/spkrec-ecapa-voxceleb": ("hyperparams.yaml", "embedding_model.ckpt", "mean_var_norm_emb.ckpt", "classifier.ckpt", "label_encoder.txt"),
+    "pyannote/embedding": ("pytorch_model.bin",),
+    DIARIZATION: ("config.yaml",),
+    "pyannote/segmentation-3.0": ("pytorch_model.bin",),
+    "pyannote/wespeaker-voxceleb-resnet34-LM": ("pytorch_model.bin",),
+    PLDA: ("plda/xvec_transform.npz", "plda/plda.npz"),
+}
+ALIGN_FILES = ("config.json", "preprocessor_config.json", "vocab.json")
+ALIGN_OPTIONAL = ("tokenizer_config.json", "special_tokens_map.json", "added_tokens.json")  # not in every repo
+
+
 def pinned(repo, token=None, files=None):
-    """Local folder holding `repo` at its pinned commit, downloaded if it is not cached. files: patterns to fetch, default all."""
+    """Local folder holding `files` (default: FILES[repo]) of `repo` at its pinned commit. A missing file is downloaded, or raises.
+    File by file, not snapshot_download: that asks the hub first even when all is cached, with no timeout, and returns
+    a half-downloaded folder as if it were complete. A cached file at a fixed commit needs no network."""
     if repo not in PINS:
         raise ValueError(f"{repo} has no pinned commit in model_pins.py")
-    return snapshot_download(repo_id=repo, revision=PINS[repo], token=token or None, allow_patterns=files)
+    for name in files or FILES[repo]:
+        path = hf_hub_download(repo, name, revision=PINS[repo], token=token or None)
+    return path[:-len(name) - 1]
+
+
+def has(repo, name):
+    """Fetch a file that the repo may not have. False only if the hub said so (remembered in the cache); unreachable raises."""
+    if try_to_load_from_cache(repo, name, revision=PINS[repo]) is _CACHED_NO_EXIST:
+        return False
+    try:
+        hf_hub_download(repo, name, revision=PINS[repo])
+        return True
+    except LocalEntryNotFoundError:  # a subclass of the next one, but it means "could not ask"
+        raise
+    except EntryNotFoundError:
+        return False
 
 
 def align_model(language):
@@ -78,9 +109,11 @@ def align_model(language):
     if language in DEFAULT_ALIGN_MODELS_TORCH or language not in DEFAULT_ALIGN_MODELS_HF:
         return None
     repo = DEFAULT_ALIGN_MODELS_HF[language]
-    path = pinned(repo, files=["*.json", "model.safetensors"])
-    if not os.path.exists(os.path.join(path, "model.safetensors")):  # older repos only have the pickle file
-        path = pinned(repo, files=["*.json", "pytorch_model.bin"])
+    path = pinned(repo, files=ALIGN_FILES)
+    for name in ALIGN_OPTIONAL:
+        has(repo, name)
+    if not has(repo, "model.safetensors"):  # older repos only have the pickle file
+        pinned(repo, files=("pytorch_model.bin",))
     return path
 
 
