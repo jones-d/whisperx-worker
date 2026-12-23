@@ -27,6 +27,7 @@ COPY models/whisperx-vad-segmentation.bin /root/.cache/torch/whisperx-vad-segmen
 
 # Copy the rest of the builder files
 COPY builder /builder
+COPY src/model_pins.py /model_pins.py
 
 # Download Faster Whisper Models
 RUN chmod +x /builder/download_models.sh

@@ -32,12 +32,13 @@ download() {
 # ===============================
 faster_whisper_model_dir="${MODELS_DIR}/faster-whisper-large-v3"
 mkdir -p "$faster_whisper_model_dir"
+faster_whisper_rev=$(cd / && python3 -c "import model_pins; print(model_pins.PINS['Systran/faster-whisper-large-v3'])")
 
-download "https://huggingface.co/Systran/faster-whisper-large-v3/resolve/main/config.json"              "$faster_whisper_model_dir/config.json"
-download "https://huggingface.co/Systran/faster-whisper-large-v3/resolve/main/model.bin"              "$faster_whisper_model_dir/model.bin"
-download "https://huggingface.co/Systran/faster-whisper-large-v3/resolve/main/preprocessor_config.json" "$faster_whisper_model_dir/preprocessor_config.json"
-download "https://huggingface.co/Systran/faster-whisper-large-v3/resolve/main/tokenizer.json"          "$faster_whisper_model_dir/tokenizer.json"
-download "https://huggingface.co/Systran/faster-whisper-large-v3/resolve/main/vocabulary.json"         "$faster_whisper_model_dir/vocabulary.json"
+download "https://huggingface.co/Systran/faster-whisper-large-v3/resolve/${faster_whisper_rev}/config.json"              "$faster_whisper_model_dir/config.json"
+download "https://huggingface.co/Systran/faster-whisper-large-v3/resolve/${faster_whisper_rev}/model.bin"              "$faster_whisper_model_dir/model.bin"
+download "https://huggingface.co/Systran/faster-whisper-large-v3/resolve/${faster_whisper_rev}/preprocessor_config.json" "$faster_whisper_model_dir/preprocessor_config.json"
+download "https://huggingface.co/Systran/faster-whisper-large-v3/resolve/${faster_whisper_rev}/tokenizer.json"          "$faster_whisper_model_dir/tokenizer.json"
+download "https://huggingface.co/Systran/faster-whisper-large-v3/resolve/${faster_whisper_rev}/vocabulary.json"         "$faster_whisper_model_dir/vocabulary.json"
 
 echo "Faster Whisper model downloaded."
 
@@ -48,7 +49,7 @@ echo "Faster Whisper model downloaded."
 # ===================================
 # Python block: Hugging Face downloads using secret
 # ===================================
-python3 -c "
+cd / && python3 -c "
 import os
 try:
     from dotenv import load_dotenv
@@ -56,7 +57,7 @@ try:
 except ImportError:
     print('WARNING: python-dotenv not installed, skipping .env loading')
 
-from huggingface_hub import snapshot_download
+import model_pins
 
 # Try to read HF token from BuildKit secret file.
 hf_token = None
@@ -67,16 +68,6 @@ except Exception as e:
     print('No secret file found, falling back to environment variable:', e)
     hf_token = os.environ.get('HF_TOKEN')
 
-# Download SpeechBrain speaker recognition model
-snapshot_download(repo_id='speechbrain/spkrec-ecapa-voxceleb')
-
-# Optionally download PyAnnote models if HF_TOKEN is set
-if hf_token:
-    snapshot_download(repo_id='pyannote/embedding', token=hf_token)
-    snapshot_download(repo_id='pyannote/speaker-diarization-3.1', token=hf_token)
-    snapshot_download(repo_id='pyannote/speaker-diarization-community-1', token=hf_token)
-    snapshot_download(repo_id='pyannote/segmentation-3.0', token=hf_token)
-else:
-    print('WARNING: HF_TOKEN not set, skipping pyannote models download')
+model_pins.download_all(hf_token)
 "
 echo "All models downloaded successfully."

@@ -14,6 +14,8 @@ from pyannote.core import SlidingWindowFeature
 from scipy.spatial.distance import cosine, cdist
 from dotenv import load_dotenv, find_dotenv
 
+from model_pins import pinned
+
 load_dotenv(find_dotenv())
 
 # -----------------------------------------------------------------
@@ -33,7 +35,7 @@ def _get_embed_model():
     if _EMBED_MODEL is None:
         from pyannote.audio import Model, Inference
         hf_token = os.getenv("HF_TOKEN")
-        raw = Model.from_pretrained("pyannote/embedding", token=hf_token)
+        raw = Model.from_pretrained(pinned("pyannote/embedding", hf_token))
         _EMBED_MODEL = Inference(raw, device=DEVICE)
     return _EMBED_MODEL
 
@@ -70,8 +72,10 @@ def _get_ecapa():
             from speechbrain.inference.classifiers import EncoderClassifier
         except ImportError:
             from speechbrain.pretrained import EncoderClassifier
+        path = pinned("speechbrain/spkrec-ecapa-voxceleb")
         _ECAPA = EncoderClassifier.from_hparams(
-            source="speechbrain/spkrec-ecapa-voxceleb",
+            source=path,
+            overrides={"pretrained_path": path},  # its own config names the repo again, which would load the latest version
             run_opts={"device": device},
         )
     return _ECAPA
