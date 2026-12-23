@@ -1,6 +1,7 @@
 # speaker_profiles.py  ---------------------------------------------
 import os, tempfile, requests, numpy as np, torch, librosa
 from scipy.spatial.distance import cdist
+from model_pins import pinned
 
 _DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 _EMBED = None  # lazy-loaded
@@ -13,7 +14,7 @@ def _get_embed():
     if _EMBED is None:
         from pyannote.audio import Model, Inference
         hf_token = os.environ.get("HF_TOKEN")
-        raw_model = Model.from_pretrained("pyannote/embedding", token=hf_token)
+        raw_model = Model.from_pretrained(pinned("pyannote/embedding", hf_token))
         _EMBED = Inference(raw_model, device=_DEVICE)
     return _EMBED
 

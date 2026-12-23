@@ -17,6 +17,7 @@ import whisperx.alignment
 import tempfile
 import time
 import torch
+import model_pins
 import speaker_processing
 
 
@@ -330,7 +331,8 @@ def distribute_segments_equally(total_duration, segments_duration, iterations):
 def align(audio, result, debug):
     start_time = time.time_ns() / 1e6
 
-    model_a, metadata = whisperx.load_align_model(language_code=result["language"], device=device)
+    model_a, metadata = whisperx.load_align_model(language_code=result["language"], device=device,
+                                                  model_name=model_pins.align_model(result["language"]))
     result = whisperx.align(result["segments"], model_a, metadata, audio, device,
                             return_char_alignments=False)
 
@@ -350,7 +352,7 @@ def diarize(audio, result, debug, huggingface_access_token, min_speakers, max_sp
 
     from whisperx.diarize import DiarizationPipeline
     diarize_model = DiarizationPipeline(
-        model_name='pyannote/speaker-diarization-3.1',
+        model_name=model_pins.diarization_config(huggingface_access_token),
         token=huggingface_access_token,
         device=device,
     )
